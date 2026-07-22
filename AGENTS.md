@@ -87,7 +87,7 @@ IMPORTANT: The project uses `just` as a task runner. Always prefer `just` comman
 
 # Windows CI
 
-- For Windows coverage on a PR, add the `ci: windows` label. This starts the Windows CI jobs immediately and keeps them enabled for later PR pushes.
+- For Windows coverage on a PR, add the `ci: windows` label, then rerun all jobs in the latest `CI` workflow run whose event is `pull_request` and whose head SHA matches the PR. Adding the label alone does not start a workflow. Keep the label so later PR pushes also run the Windows jobs.
 
 # Common Pitfalls & Best Practices
 
