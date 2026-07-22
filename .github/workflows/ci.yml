@@ -6,7 +6,7 @@ permissions: {}
 
 on:
   pull_request:
-    types: [opened, synchronize]
+    types: [opened, synchronize, labeled]
   merge_group:
   push:
     branches:
@@ -15,19 +15,24 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  # Keep unrelated label events out of a PR's normal CI concurrency group.
+  group: >-
+    ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event.action == 'labeled' && github.event.label.name != 'ci: windows' && github.run_id || 'ci' }}
   cancel-in-progress: ${{ github.ref_name != 'main' }}
 
 jobs:
   # JOB to run change detection
   changes: # https://github.com/dorny/paths-filter
     name: Detect Changes
+    if: >-
+      github.event.action != 'labeled' || github.event.label.name == 'ci: windows'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
     outputs:
-      rust-changes: ${{ (steps.filter.outputs.rust-changes == 'true') || (github.ref_name == 'main') }}
-      node-changes: ${{ (steps.filter.outputs.node-changes == 'true') || (github.ref_name == 'main') }}
+      # A Windows CI request runs the complete Windows suite, even for paths outside the normal filters.
+      rust-changes: "${{ (steps.filter.outputs.rust-changes == 'true') || (github.ref_name == 'main') || ((github.event_name == 'pull_request') && contains(github.event.pull_request.labels.*.name, 'ci: windows')) }}"
+      node-changes: "${{ (steps.filter.outputs.node-changes == 'true') || (github.ref_name == 'main') || ((github.event_name == 'pull_request') && contains(github.event.pull_request.labels.*.name, 'ci: windows')) }}"
       # Allows opting into Windows CI per-PR by adding the `ci: windows` label.
       run-windows: "${{ (github.event_name == 'pull_request') && contains(github.event.pull_request.labels.*.name, 'ci: windows') }}"
     steps:
@@ -61,8 +66,8 @@ jobs:
               - 'rollup'
       - name: Show outputs
         run: |
-          echo "Rust changes: ${{ (steps.filter.outputs.rust-changes == 'true') || (github.ref_name == 'main') }}"
-          echo "Node changes: ${{ (steps.filter.outputs.node-changes == 'true') || (github.ref_name == 'main') }}"
+          echo "Rust changes: ${{ (steps.filter.outputs.rust-changes == 'true') || (github.ref_name == 'main') || ((github.event_name == 'pull_request') && contains(github.event.pull_request.labels.*.name, 'ci: windows')) }}"
+          echo "Node changes: ${{ (steps.filter.outputs.node-changes == 'true') || (github.ref_name == 'main') || ((github.event_name == 'pull_request') && contains(github.event.pull_request.labels.*.name, 'ci: windows')) }}"
 
   rust-validation:
     name: Rust Validation
@@ -197,6 +202,7 @@ jobs:
     name: Vite Test Ubuntu
     needs: [changes, build-rolldown-ubuntu]
     if: |
+      needs.changes.result == 'success' &&
       always() &&
       (needs.build-rolldown-ubuntu.result == 'success' || needs.build-rolldown-ubuntu.result == 'skipped')
     runs-on: namespace-profile-linux-x64-default
@@ -357,6 +363,7 @@ jobs:
 
   repo-validation:
     name: Repo Validation
+    needs: changes
     runs-on: namespace-profile-linux-x64-default
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
@@ -383,6 +390,7 @@ jobs:
 
   typos:
     name: Spell Check
+    needs: changes
     runs-on: ubuntu-latest
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
