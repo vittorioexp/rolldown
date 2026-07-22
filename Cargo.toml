@@ -298,6 +298,20 @@ oxc_resolver = { version = "11.24.2", features = [
 oxc_resolver_napi = { version = "11.24.2", default-features = false, features = ["yarn_pnp"] }
 oxc_sourcemap = { version = "8.1.0" } # https://github.com/oxc-project/oxc-sourcemap
 
+# Temporary compatibility overlay for oxc-project/oxc#24740 and #24741.
+# Remove this section after the property-mangling APIs are available in a released Oxc version.
+[patch.crates-io]
+oxc = { git = "https://github.com/oxc-project/oxc.git", rev = "b517b39ae8b2af5570210e169e8251a29d29e384" }
+oxc_allocator = { git = "https://github.com/oxc-project/oxc.git", rev = "b517b39ae8b2af5570210e169e8251a29d29e384" }
+oxc_ast = { git = "https://github.com/oxc-project/oxc.git", rev = "b517b39ae8b2af5570210e169e8251a29d29e384" }
+oxc_ecmascript = { git = "https://github.com/oxc-project/oxc.git", rev = "b517b39ae8b2af5570210e169e8251a29d29e384" }
+oxc_napi = { git = "https://github.com/oxc-project/oxc.git", rev = "b517b39ae8b2af5570210e169e8251a29d29e384" }
+oxc_str = { git = "https://github.com/oxc-project/oxc.git", rev = "b517b39ae8b2af5570210e169e8251a29d29e384" }
+oxc_minify_napi = { git = "https://github.com/oxc-project/oxc.git", rev = "b517b39ae8b2af5570210e169e8251a29d29e384" }
+oxc_parser_napi = { git = "https://github.com/oxc-project/oxc.git", rev = "b517b39ae8b2af5570210e169e8251a29d29e384" }
+oxc_transform_napi = { git = "https://github.com/oxc-project/oxc.git", rev = "b517b39ae8b2af5570210e169e8251a29d29e384" }
+oxc_traverse = { git = "https://github.com/oxc-project/oxc.git", rev = "b517b39ae8b2af5570210e169e8251a29d29e384" }
+
 [profile.dev]
 # Minimal debug info to speed up local and CI builds.
 debug = "line-tables-only"

@@ -8,7 +8,7 @@ use oxc::{
     builder::AstBuilder,
   },
   codegen::{Codegen, CodegenOptions, CodegenReturn, CommentOptions, LegalComment},
-  minifier::{Minifier, MinifierOptions},
+  minifier::{Minifier, MinifierOptions, PropertyMangler},
   parser::{ParseOptions, Parser},
   span::{SPAN, SourceType},
 };
@@ -119,12 +119,16 @@ impl EcmaCompiler {
     filename: &str,
     compress: bool,
     minify_options: MinifierOptions,
+    property_mangler: Option<&PropertyMangler>,
     codegen_options: CodegenOptions,
   ) -> (String, Option<SourceMap<'a>>) {
     let mut program = Parser::new(allocator, source_text, source_type)
       .with_options(ParseOptions { preserve_parens: false, ..ParseOptions::default() })
       .parse()
       .program;
+    if let Some(property_mangler) = property_mangler {
+      property_mangler.rewrite(&mut program, allocator, None);
+    }
     let minifier = Minifier::new(minify_options);
     let ret = if compress {
       minifier.minify(allocator, &mut program)

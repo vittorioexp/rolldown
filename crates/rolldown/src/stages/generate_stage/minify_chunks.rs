@@ -1,4 +1,9 @@
-use oxc::codegen::{self, CodegenOptions, CommentOptions};
+use oxc::{
+  allocator::Allocator,
+  codegen::{self, CodegenOptions, CommentOptions},
+  minifier::{MinifierOptions as OxcMinifierOptions, PropertyMangler},
+  parser::{ParseOptions, Parser},
+};
 use oxc_allocator::AllocatorPool;
 use rolldown_common::{MinifyOptions, NormalizedBundlerOptions};
 use rolldown_ecmascript::EcmaCompiler;
@@ -21,6 +26,8 @@ impl GenerateStage<'_> {
       MinifyOptions::DeadCodeEliminationOnly(options) => (false, options, false),
       MinifyOptions::Enabled((options, remove_whitespace)) => (true, options, *remove_whitespace),
     };
+    let (minify_option, property_mangler) =
+      prepare_property_mangling(options, chunks, minify_option.clone())?;
     let allocator_pool = AllocatorPool::new(rayon::current_num_threads());
     chunks.par_iter_mut().try_for_each(|chunk| -> anyhow::Result<()> {
       if test_d_ts_pattern(chunk.preliminary_filename.as_str()) {
@@ -57,6 +64,7 @@ impl GenerateStage<'_> {
               chunk.preliminary_filename.as_str(),
               compress,
               minify_option.clone(),
+              property_mangler.as_ref(),
               codegen_options,
             );
             let collapsed_map = match (&chunk.map, &new_map) {
@@ -83,6 +91,44 @@ impl GenerateStage<'_> {
 
     Ok(())
   }
+}
+
+fn prepare_property_mangling(
+  options: &NormalizedBundlerOptions,
+  chunks: &IndexInstantiatedChunks,
+  mut minify_options: OxcMinifierOptions,
+) -> BuildResult<(OxcMinifierOptions, Option<PropertyMangler>)> {
+  let Some(property_options) = minify_options.mangle_properties.take() else {
+    return Ok((minify_options, None));
+  };
+
+  // Property mappings must be assigned from the complete output graph before the existing
+  // parallel minification pass rewrites each freshly parsed chunk exactly once.
+  let mut property_mangler = PropertyMangler::new(property_options);
+  let mut allocator = Allocator::default();
+  for chunk in chunks {
+    if test_d_ts_pattern(chunk.preliminary_filename.as_str())
+      || !matches!(chunk.kind, rolldown_common::InstantiationKind::Ecma(_))
+    {
+      continue;
+    }
+
+    {
+      let program = Parser::new(
+        &allocator,
+        chunk.content.try_as_inner_str()?,
+        options.format.source_type().with_jsx(true),
+      )
+      .with_options(ParseOptions { preserve_parens: false, ..ParseOptions::default() })
+      .parse()
+      .program;
+      property_mangler.collect(&program, None);
+    }
+    allocator.reset();
+  }
+  property_mangler.assign();
+
+  Ok((minify_options, Some(property_mangler)))
 }
 
 fn test_d_ts_pattern(input: &str) -> bool {
